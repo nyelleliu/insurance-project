@@ -1,0 +1,46 @@
+# ===== 敏感配置（绝不能提交）=====
+.env
+.env.*
+!.env.example
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# ===== Java / Maven =====
+target/
+*.class
+*.jar
+*.war
+
+# ===== 前端 =====
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.iml
+
+# ===== 日志与临时文件 =====
+*.log
+logs/
+eval_report.json
+
+# ===== 本地工具链（不提交）=====
+.tools/
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+
+# ===== 本地数据 =====
+chroma_db/
+*.sqlite
+*.db

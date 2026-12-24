@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "description": "保险智能体效果评测用例集 — 对应简历指标：路由准确率 / 画像抽取完整率 / 推荐命中率 / 知识召回率",
+    "total_cases": 30,
+    "routing_targets": ["insurance_agent", "knowledge_agent", "crm_agent"],
+    "profile_fields": ["age", "occupation", "budget", "insurance_type"],
+    "insurance_types": ["重疾险", "医疗险", "意外险", "寿险", "年金险"]
+  },
+
+  "routing_cases": [
+    {"id": "R01", "message": "我今年28岁，是程序员，预算5000元/年，想买重疾险", "expected_route": "insurance_agent"},
+    {"id": "R02", "message": "最近想买一份意外险，我是销售经理，经常出差，预算300左右", "expected_route": "insurance_agent"},
+    {"id": "R03", "message": "我是设计师，30岁，想给自己配一份医疗险，年预算2000", "expected_route": "insurance_agent"},
+    {"id": "R04", "message": "有什么适合年轻人的重疾险推荐吗？我预算3000", "expected_route": "insurance_agent"},
+    {"id": "R05", "message": "保险的等待期是什么意思？重疾险一般等待期多久？", "expected_route": "knowledge_agent"},
+    {"id": "R06", "message": "如果我确诊了重疾，怎么申请理赔？需要准备什么材料？", "expected_route": "knowledge_agent"},
+    {"id": "R07", "message": "意外险的免责条款一般包含哪些情况？", "expected_route": "knowledge_agent"},
+    {"id": "R08", "message": "定期寿险和终身寿险有什么区别？", "expected_route": "knowledge_agent"},
+    {"id": "R09", "message": "帮我分析一下用户cust_001的CRM情况，看看流失风险和续保问题", "expected_route": "crm_agent"},
+    {"id": "R10", "message": "看看哪些客户近期有续保提醒需求，帮我做个客户画像和销售跟进建议", "expected_route": "crm_agent"}
+  ],
+
+  "profile_extraction_cases": [
+    {"id": "P01", "message": "我今年28岁，是程序员，预算5000元/年，想买重疾险",
+     "expected_profile": {"age": 28, "occupation": "程序员", "budget": 5000, "insurance_type": "重疾险"}},
+    {"id": "P02", "message": "我30岁，教师，一年能拿出2000块买医疗险",
+     "expected_profile": {"age": 30, "occupation": "教师", "budget": 2000, "insurance_type": "医疗险"}},
+    {"id": "P03", "message": "销售经理，35岁，经常出差，想买个意外险，保费大概300元",
+     "expected_profile": {"age": 35, "occupation": "销售", "budget": 300, "insurance_type": "意外险"}},
+    {"id": "P04", "message": "我今年45岁，公务员，预算1万，考虑买份年金险养老",
+     "expected_profile": {"age": 45, "occupation": "公务员", "budget": 10000, "insurance_type": "年金险"}},
+    {"id": "P05", "message": "医生，28岁，想买定期寿险给家人留保障，年缴5000左右",
+     "expected_profile": {"age": 28, "occupation": "医生", "budget": 5000, "insurance_type": "寿险"}},
+    {"id": "P06", "message": "我今年22岁，刚毕业做设计，预算1500，想要个重疾险",
+     "expected_profile": {"age": 22, "occupation": "设计师", "budget": 1500, "insurance_type": "重疾险"}},
+    {"id": "P07", "message": "40岁工程师，想给家庭支柱买份定期寿险，年预算8000",
+     "expected_profile": {"age": 40, "occupation": "工程师", "budget": 8000, "insurance_type": "寿险"}},
+    {"id": "P08", "message": "我35岁，预算5000元/年，想买重疾险",
+     "expected_profile": {"age": 35, "occupation": null, "budget": 5000, "insurance_type": "重疾险"}},
+    {"id": "P09", "message": "我是程序员，想买百万医疗，一年大概几百块就行",
+     "expected_profile": {"age": null, "occupation": "程序员", "budget": null, "insurance_type": "医疗险"}},
+    {"id": "P10", "message": "帮我看看保险怎么买合适",
+     "expected_profile": {"age": null, "occupation": null, "budget": null, "insurance_type": null}}
+  ],
+
+  "knowledge_cases": [
+    {"id": "K01", "message": "保险的等待期是什么意思？重疾险一般等待期多久？",
+     "must_contain_keywords": ["等待期", "重疾"]},
+    {"id": "K02", "message": "如果我确诊了重疾，怎么申请理赔？需要准备什么材料？",
+     "must_contain_keywords": ["理赔", "材料"]},
+    {"id": "K03", "message": "意外险的免责条款一般包含哪些情况？",
+     "must_contain_keywords": ["意外", "免责"]},
+    {"id": "K04", "message": "定期寿险和终身寿险有什么区别？",
+     "must_contain_keywords": ["定期", "终身"]},
+    {"id": "K05", "message": "百万医疗险的免赔额是什么意思？",
+     "must_contain_keywords": ["免赔", "医疗"]}
+  ],
+
+  "crm_cases": [
+    {"id": "C01", "message": "帮我分析一下用户cust_001的CRM情况，看看流失风险和续保问题",
+     "must_have_fields": ["churn_risk"]},
+    {"id": "C02", "message": "看看哪些客户近期有续保提醒需求，帮我做个客户画像和销售跟进建议",
+     "must_have_fields": ["upsell_opportunities"]},
+    {"id": "C03", "message": "分析一下cust_002这个客户的交互记录，情感倾向怎么样？",
+     "must_have_fields": ["sentiment_summary"]},
+    {"id": "C04", "message": "帮我看看cust_003的保单什么时候到期，有没有加购机会",
+     "must_have_fields": ["policies", "upsell_opportunities"]},
+    {"id": "C05", "message": "评估一下cust_004的流失风险，给出关键时间节点提醒",
+     "must_have_fields": ["churn_risk", "key_time_nodes"]}
+  ]
+}
