@@ -1,4 +1,4 @@
-wangpackage com.insurance.insurancecommoncache.config;
+package com.insurance.insurancecommoncache.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
