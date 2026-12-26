@@ -1,4 +1,4 @@
-﻿"""单元测试 — 知识回答Agent"""
+"""单元测试 — 知识回答Agent"""
 
 import pytest
 import json
@@ -189,24 +189,24 @@ class TestTemplateAnswers:
 
 
 class TestKnowledgeAgentState:
-    """测试状态对象"""
+    """KnowledgeAgentState 是 TypedDict(total=False)：未传字段不存在，
+    节点代码统一用 state.get(...) 取默认值，这里按真实语义断言。"""
 
     def test_default_values(self):
         from knowledge_agent.state import KnowledgeAgentState
         state = KnowledgeAgentState()
-        assert state.get("messages") == []
-        assert state.get("raw_question") == ""
-        assert state.get("rewritten_question") == ""
-        assert state.get("intent") == ""
-        assert state.get("db_results") == []
-        assert state.get("rag_docs") == []
-        assert state.get("final_answer") == ""
+        assert state.get("messages") is None
+        assert state.get("raw_question") is None
+        assert state.get("intent") is None
+        assert state.get("db_results") is None
+        assert state.get("rag_docs") is None
+        assert state.get("final_answer") is None
 
     def test_custom_values(self):
         from knowledge_agent.state import KnowledgeAgentState
         state = KnowledgeAgentState(messages=["hello"], raw_question="什么是重疾险")
         assert len(state["messages"]) == 1
         assert state["raw_question"] == "什么是重疾险"
-        # 没传的字段应有默认值
-        assert state["intent"] == ""
-        assert state["db_results"] == []
+        # 没传的字段不存在（total=False），不是空默认值
+        assert "intent" not in state
+        assert "db_results" not in state

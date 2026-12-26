@@ -1,4 +1,4 @@
-﻿"""Configuration for the insurance recommendation agent."""
+"""Configuration for the insurance recommendation agent."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ POSTGRES_URI = os.getenv(
     "postgresql://postgres:postgres@localhost:5432/insurance_agent",
 )
 
-# Milvus RAG 检索配置（与 vectorizer 共用同一向量库）
+# 向量检索配置：默认 ChromaDB（shared/vector_store.py）；VECTOR_BACKEND=milvus 时才用下面 Milvus 配置
 MILVUS_HOST = os.getenv("MILVUS_HOST", "localhost")
 MILVUS_PORT = os.getenv("MILVUS_PORT", "19530")
 MILVUS_URI = os.getenv("MILVUS_URI", "")       # Zilliz Cloud 场景，优先级高于 host:port
@@ -43,8 +43,8 @@ MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION", "file_documents")
 MILVUS_USER = os.getenv("MILVUS_USER", "")
 MILVUS_PASSWORD = os.getenv("MILVUS_PASSWORD", "")
 
-# Embedding 模型配置（通义千问 text-embedding-v3，与 vectorizer 保持一致）
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-v3")
+# Embedding 模型配置（通义千问 text-embedding-v4，全项目统一，1024 维）
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-v4")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))
 
 # RAG 检索参数
@@ -62,4 +62,5 @@ def create_llm(temperature: float | None = None) -> Any:
         base_url=DASHSCOPE_BASE_URL,
         temperature=temperature if temperature is not None else LLM_TEMPERATURE,
         extra_body=LLM_EXTRA_BODY,
+        streaming=True,  # token 级流式：ainvoke 不受影响，astream(messages) 逐 token 产出
     )

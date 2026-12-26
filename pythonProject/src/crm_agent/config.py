@@ -27,4 +27,5 @@ def create_llm(temperature: float | None = None) -> Any:
         base_url=DASHSCOPE_BASE_URL,
         temperature=temperature if temperature is not None else LLM_TEMPERATURE,
         extra_body=LLM_EXTRA_BODY,
+        streaming=True,
     )

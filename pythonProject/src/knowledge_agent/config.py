@@ -1,4 +1,4 @@
-﻿"""
+"""
 知识回答Agent — 配置
 
 复用 insurance_agent 中已有的 LLM 工厂函数（通义千问 DashScope），
@@ -13,7 +13,8 @@ import os
 
 
 # ── RAG 多集合配置 ──────────────────────────────────────────
-# 课题二中定义了多层架构，这里用多个 Chroma collection 模拟：
+# 知识分层（terms/claims/faq）以 metadata.collection 字段区分，
+# 物理上共用 shared/vector_store.py 的单个 Chroma collection：
 #   - insurance_terms     : 条款解释（等待期、免责、保障范围等）
 #   - insurance_claims    : 理赔规则与案例
 #   - insurance_faq       : 常见问题
@@ -24,7 +25,7 @@ RAG_COLLECTIONS = {
 }
 
 # Chroma 本地持久化目录
-CHROMA_PERSIST_DIR = os.getenv("VECTOR_PERSIST_DIR", "./chroma_data")
+CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", os.getenv("VECTOR_PERSIST_DIR", "./chroma_data"))
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-v4")
 
 # RAG 检索参数

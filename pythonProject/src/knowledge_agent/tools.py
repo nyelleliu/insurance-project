@@ -1,4 +1,4 @@
-﻿"""知识回答Agent — 核心工具函数
+"""知识回答Agent — 核心工具函数
 
 工具清单：
 1. rewrite_question       — 结合历史对话，用LLM重写完整问题
@@ -147,6 +147,12 @@ def _fallback_intent_recognition(question: str) -> str:
         "豁免", "轻症", "重症", "保障范围", "覆盖",
     ]
 
+    # 先查强解释型 RAG 词（"是什么意思/什么是/区别"）：这类问题即使
+    # 带"等待期/保费"等属性词，要的也是条款解释而非结构化查询。
+    strong_rag = ["是什么意思", "什么是", "定义", "含义", "区别", "怎么赔", "如何理赔", "理赔流程"]
+    for kw in strong_rag:
+        if kw in question:
+            return "rag"
     # 检查DB关键词
     for kw in db_keywords:
         if re.search(kw, question):
@@ -363,17 +369,18 @@ def _mock_db_query(query_params: dict) -> list[dict]:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# 工具4: Milvus RAG检索
+# 工具4: 向量库 RAG 检索（默认 ChromaDB，见 shared/vector_store.py）
 # ═══════════════════════════════════════════════════════════════════════════════
-# 从 Milvus 向量库中检索与用户问题相关的保险知识内容
-# 与 insurance_agent 共用同一 Milvus 集合（内含产品信息、条款、理赔案例等）
+# 从向量库中检索与用户问题相关的保险知识内容
+# 与 insurance_agent 共用同一 collection（内含产品信息、条款、理赔案例等）
 
 def search_rag(question: str) -> list[dict]:
-    """从 Milvus 知识库检索与用户问题相关的内容。
+    """从向量知识库（默认 ChromaDB）检索与用户问题相关的内容。
 
     检索策略：
-    - 单次检索取 RAG_TOP_K * 2 条（因为只有一个 collection，适当多取）
+    - 单次检索取 RAG_TOP_K * 2 条（只有一个 collection，适当多取）
     - 根据相似度分数排序，确保返回最相关的内容
+    - 向量库不可用/无命中时降级到 _mock_rag_search 兜底（仅演示）
 
     Args:
         question: 用户重写后的完整问题
@@ -381,21 +388,13 @@ def search_rag(question: str) -> list[dict]:
     Returns:
         文档列表，每个元素 {"content": str, "source": str, "score": float}
     """
-    from shared.milvus_utils import (
-        is_milvus_available,
-        get_embedding_function,
-        milvus_search,
-    )
+    from shared import vector_store
 
-    if not is_milvus_available():
-        return _mock_rag_search(question)
-
-    embed_func = get_embedding_function()
-    if embed_func is None:
+    if not vector_store.is_available():
         return _mock_rag_search(question)
 
     try:
-        hits = milvus_search(question, top_k=RAG_TOP_K * 2)
+        hits = vector_store.search(question, top_k=RAG_TOP_K * 2)
     except Exception:
         return _mock_rag_search(question)
 
@@ -421,7 +420,7 @@ def search_rag(question: str) -> list[dict]:
 
 
 def _mock_rag_search(question: str) -> list[dict]:
-    """RAG不可用时的mock知识库数据。
+    """向量库不可用时的 mock 兜底（正常路径走 ChromaDB 种子语料）。
 
     覆盖常见的保险知识问答，确保即使没有真实向量库也能演示效果。
     """
@@ -617,7 +616,7 @@ def _format_rag_results_for_llm(rag_docs: list[dict]) -> str:
     """将RAG检索结果格式化为带来源信息的文本。"""
     parts = []
     for i, doc in enumerate(rag_docs, 1):
-        source = doc.get("source", doc.get("collection", ""))
+        source = doc.get("source") or doc.get("collection", "")
         score = doc.get("score", 0)
         source_tag = f" [{source}] (相关度: {score:.2f})" if source and score else f" [{source}]" if source else ""
         parts.append(f"【资料{i}】{source_tag}\n{doc['content']}")
@@ -647,7 +646,7 @@ def _template_rag_answer(question: str, rag_docs: list[dict]) -> str:
     """LLM不可用时的RAG回答兜底模板。"""
     lines = [f"关于您的问题「{question}」，以下是知识库中的相关内容：", ""]
     for i, doc in enumerate(rag_docs, 1):
-        source = doc.get("source", doc.get("collection", ""))
+        source = doc.get("source") or doc.get("collection", "")
         lines.append(f"### {i}. 来源: {source}\n{doc['content']}\n")
     lines.append("\n---\n> 以上内容来自保险知识库，仅供参考。如有疑问请联系保险顾问。")
     return "\n".join(lines)

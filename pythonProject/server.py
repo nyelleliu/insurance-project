@@ -105,45 +105,56 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         input_data["user_id"] = req.user_id
 
     async def event_generator() -> AsyncIterator[str]:
-        full_content = ""
+        """Token 级 SSE 流式。
+
+        Supervisor 子图生成最终回答时逐 token 通过 custom 模式转发
+        （见 supervisor_agent/graph.py:_run_child），这里把每个 token
+        作为一条 delta 事件下发，Java 侧 SseEmitter 原样透传，协议不变。
+        values 模式同时提供 route/handled_by/final_answer 元信息；
+        若最终回答来自模板兜底（无 LLM token），结束时整段补发一次。
+        """
+        streamed = ""
         handled_by = ""
         route = ""
         route_reason = ""
+        final_answer = ""
 
-        try:
-            async for chunk in supervisor_graph.astream(
-                input_data, config, stream_mode="values"
-            ):
-                handled_by = chunk.get("handled_by", handled_by)
-                route = chunk.get("route", route)
-                route_reason = chunk.get("route_reason", route_reason)
-
-                content = chunk.get("final_answer", "")
-                if content and len(content) > len(full_content):
-                    delta = content[len(full_content) :]
-                    full_content = content
-                    yield _sse(
-                        {
-                            "session_id": session_id,
-                            "message_id": message_id,
-                            "delta": delta,
-                            "handled_by": handled_by,
-                            "route": route,
-                            "route_reason": route_reason,
-                        }
-                    )
-
-            yield _sse(
+        def _event(delta: str, done: bool = False) -> str:
+            return _sse(
                 {
                     "session_id": session_id,
                     "message_id": message_id,
-                    "delta": "",
-                    "done": True,
+                    "delta": delta,
+                    "done": done,
                     "handled_by": handled_by,
                     "route": route,
                     "route_reason": route_reason,
                 }
             )
+
+        try:
+            async for mode, chunk in supervisor_graph.astream(
+                input_data, config, stream_mode=["custom", "values"]
+            ):
+                if mode == "custom" and isinstance(chunk, dict):
+                    delta = chunk.get("delta", "")
+                    if delta:
+                        streamed += delta
+                        yield _event(delta)
+                elif mode == "values" and isinstance(chunk, dict):
+                    handled_by = chunk.get("handled_by", handled_by)
+                    route = chunk.get("route", route)
+                    route_reason = chunk.get("route_reason", route_reason)
+                    final_answer = chunk.get("final_answer", final_answer)
+
+            if not streamed and final_answer:
+                # 模板兜底/中断提示等非 LLM 生成的回答：整段下发
+                yield _event(final_answer)
+            elif streamed and final_answer.startswith(streamed) and len(final_answer) > len(streamed):
+                # token 流之后还有拼接的尾巴（如免责声明），补发差量
+                yield _event(final_answer[len(streamed):])
+
+            yield _event("", done=True)
         except Exception as exc:
             logger.error("Supervisor agent stream failed: %s", exc, exc_info=True)
             yield _sse({"error": str(exc), "done": True})

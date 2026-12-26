@@ -1,8 +1,9 @@
 """
-共享 Milvus 工具 — 嵌入函数 + 连接 + 向量检索
+可选 Milvus 后端 — 仅当 VECTOR_BACKEND=milvus 时由 shared/vector_store.py 调用。
 
-供 insurance_agent 和 knowledge_agent 共用。
-与 vectorizer/pipeline.py 使用相同的 Milvus 连接和 Embedding 模型。
+默认后端是 ChromaDB（shared/vector_store.py），简历与本地评测走默认路径。
+本模块保留 Milvus 连接 + 向量检索实现，数据量上来、需要分布式向量库时启用
+（需单独部署 Milvus 并安装 pymilvus，见 pyproject 的 vectorizer 依赖组）。
 """
 from __future__ import annotations
 

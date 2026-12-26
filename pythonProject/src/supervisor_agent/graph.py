@@ -168,6 +168,46 @@ def _get_crm_graph():
     return build_crm_graph()
 
 
+# 子图中真正生成最终回答的节点：只有这些节点的 LLM token 才转发给用户，
+# 画像抽取/意图识别/路由分类等内部 LLM 调用不外泄。
+FINAL_ANSWER_NODES = {"generate_recommendation", "generate_answer", "generate_report"}
+
+
+async def _run_child(graph, input_data: dict, config: RunnableConfig) -> dict:
+    """运行子图并逐 token 转发最终回答（token 级流式）。
+
+    子图以 ainvoke 嵌套在 Supervisor 节点里时，LangGraph 的
+    stream_mode="messages" 无法穿透到外层（实测确认），所以这里用
+    子图自己的 astream(messages+values) 拿到逐 token 增量，再通过
+    get_stream_writer() 以 custom 模式转发给 Supervisor 的调用方
+    （server.py 的 /chat/stream）。非流式调用（ainvoke）时 writer
+    为空操作，行为与直接 ainvoke 一致，返回子图最终 state。
+    """
+    try:
+        from langgraph.config import get_stream_writer
+
+        writer = get_stream_writer()
+    except Exception:
+        writer = None
+
+    result: dict = {}
+    async for mode, chunk in graph.astream(
+        input_data, config, stream_mode=["messages", "values"]
+    ):
+        if mode == "messages":
+            message, metadata = chunk
+            if (
+                writer is not None
+                and metadata.get("langgraph_node") in FINAL_ANSWER_NODES
+                and isinstance(getattr(message, "content", None), str)
+                and message.content
+            ):
+                writer({"delta": message.content})
+        elif mode == "values" and isinstance(chunk, dict):
+            result = chunk
+    return result
+
+
 # ─── ROUTE_PROMPT ───────────────────────────────────────────
 
 ROUTE_PROMPT = """你是一个保险服务多智能体系统的路由网关。
@@ -222,9 +262,8 @@ async def call_insurance_agent_node(
     """Run the insurance recommendation child graph."""
     graph = _get_insurance_graph()
     try:
-        result = await graph.ainvoke(
-            _child_input(state),
-            _child_config(config, "insurance_agent"),
+        result = await _run_child(
+            graph, _child_input(state), _child_config(config, "insurance_agent")
         )
     except Exception:
         # interrupt() 抛出的中断（如缺少年龄/职业等必填字段）
@@ -242,9 +281,8 @@ async def call_knowledge_agent_node(
     """Run the knowledge Q&A child graph."""
     graph = _get_knowledge_graph()
     try:
-        result = await graph.ainvoke(
-            _child_input(state),
-            _child_config(config, "knowledge_agent"),
+        result = await _run_child(
+            graph, _child_input(state), _child_config(config, "knowledge_agent")
         )
     except Exception:
         return {
@@ -261,9 +299,8 @@ async def call_crm_agent_node(
     """Run the CRM child graph."""
     graph = _get_crm_graph()
     try:
-        result = await graph.ainvoke(
-            _child_input(state),
-            _child_config(config, "crm_agent"),
+        result = await _run_child(
+            graph, _child_input(state), _child_config(config, "crm_agent")
         )
     except Exception:
         return {

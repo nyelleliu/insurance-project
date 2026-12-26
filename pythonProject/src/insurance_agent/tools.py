@@ -78,25 +78,50 @@ def _clean_json_content(content: str) -> str:
 
 
 def _fallback_regex_extract(conversation: str) -> dict:
-    """Simple regex-based fallback when LLM is unavailable."""
+    """Regex fallback when the LLM is unavailable.
+
+    Covers the common spoken forms: 预算5000 / 预算1万 / 年缴5000左右 /
+    一年能拿出2000块 / 每月300. Age digits (``30岁``) are excluded
+    from budget matching so ``30岁，预算5000`` does not read 30.
+    """
     result: dict[str, Any] = {"age": None, "occupation": None, "budget": None, "insurance_type": None}
 
     age_match = re.search(r'(\d{1,3})\s*[岁歲]', conversation)
     if age_match:
         result["age"] = int(age_match.group(1))
 
-    budget_match = re.search(r'(?:预算|保费|费用|每年|月).*?(\d{2,6})', conversation)
-    if budget_match:
-        budget = int(budget_match.group(1))
-        if "月" in conversation:
-            budget *= 12
-        result["budget"] = float(budget)
+    # Remove the age span before budget matching.
+    text = conversation
+    if age_match:
+        text = text[: age_match.start()] + " " + text[age_match.end():]
+
+    budget = None
+    wan = re.search(r'(?:预算|保费|年缴|每年|一年|拿出|费用)?\s*(\d+(?:\.\d+)?)\s*万', text)
+    if wan:
+        budget = float(wan.group(1)) * 10000
+    else:
+        match = re.search(
+            r'(?:预算|保费|年缴|每年|一年|拿出|费用|每月|月缴)[^0-9]{0,6}(\d{2,6})',
+            text,
+        ) or re.search(r'(\d{3,6})\s*(?:元|块)(?:左右|上下)?', text)
+        if match:
+            budget = float(match.group(1))
+            if re.search(r'(?:每月|月缴|月预算|按月)[^0-9]{0,6}' + match.group(1), text):
+                budget *= 12
+    if budget:
+        result["budget"] = budget
 
     occ_patterns = ["程序员", "教师", "医生", "护士", "律师", "工程师", "设计师", "销售", "会计", "公务员"]
+    occ_synonyms = {"做设计": "设计师", "搞设计": "设计师", "教书": "教师", "码农": "程序员"}
     for occ in occ_patterns:
         if occ in conversation:
             result["occupation"] = occ
             break
+    if not result["occupation"]:
+        for phrase, occ in occ_synonyms.items():
+            if phrase in conversation:
+                result["occupation"] = occ
+                break
 
     insurance_types = ["重疾险", "医疗险", "意外险", "寿险", "年金险", "重大疾病", "百万医疗"]
     mapping = {"重大疾病": "重疾险", "百万医疗": "医疗险"}
@@ -276,15 +301,10 @@ def _mock_mysql_query(profile: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# Tool 3: RAG enrichment search（Milvus 向量检索，复用 shared/milvus_utils）
+# Tool 3: RAG enrichment search（向量检索，默认 ChromaDB，见 shared/vector_store.py）
 # ---------------------------------------------------------------------------
 
-from shared.milvus_utils import (
-    is_milvus_available,
-    get_embedding_function,
-    get_milvus_collection,
-    milvus_search,
-)
+from shared import vector_store
 
 
 def _build_rag_queries(
@@ -329,7 +349,7 @@ def rag_enrich_products(
     products_json: str = "",
     profile_json: str = "",
 ) -> list[dict]:
-    """使用 Milvus 向量检索为匹配产品补充上下文信息。
+    """使用向量检索（默认 ChromaDB）为匹配产品补充上下文信息。
 
     检索策略（每个产品 3 路查询）：
     1. 产品专项：产品名 + 险种 + 保障/理赔/适用人群
@@ -366,11 +386,7 @@ def rag_enrich_products(
 
     product_map: dict[str, dict] = {p.get("product_id", ""): p for p in products_list}
 
-    if not is_milvus_available():
-        return _mock_rag_enrich(product_ids, products_list, profile)
-
-    embed_func = get_embedding_function()
-    if embed_func is None:
+    if not vector_store.is_available():
         return _mock_rag_enrich(product_ids, products_list, profile)
 
     enriched = []
@@ -383,7 +399,7 @@ def rag_enrich_products(
         all_hits: list[dict] = []
         for query in queries:
             try:
-                hits = milvus_search(query, top_k=RAG_TOP_K)
+                hits = vector_store.search(query, top_k=RAG_TOP_K)
                 all_hits.extend(hits)
             except Exception:
                 continue
@@ -413,7 +429,7 @@ def _mock_rag_enrich(
     products_list: list[dict] | None = None,
     profile: dict | None = None,
 ) -> list[dict]:
-    """Mock RAG enrichment — 当 Milvus 不可用时的兜底方案。"""
+    """Mock RAG enrichment — 向量库不可用时的兜底方案（正常路径走 ChromaDB）。"""
     mock_cases: dict[str, str] = {
         "CI001": (
             "【产品案例】张先生，30岁，程序员，投保'安心保·重疾险（标准版）'，年缴保费4500元。"
